@@ -37,9 +37,15 @@ fun PDF616Theme(
 
         else -> when (themePalette) {
             AppThemePalette.GREEN -> if (darkTheme) GreenDarkColorScheme else GreenLightColorScheme
+            AppThemePalette.MINT_SAGE -> if (darkTheme) MintSageDarkColorScheme else MintSageLightColorScheme
+            AppThemePalette.DEEP_FOREST -> if (darkTheme) DeepForestDarkColorScheme else DeepForestLightColorScheme
             AppThemePalette.SPIDER_BLUE -> if (darkTheme) Spider616DarkColorScheme else Spider616LightColorScheme
             AppThemePalette.CRIMSON_GOLD -> if (darkTheme) IronManDarkColorScheme else IronManLightColorScheme
+            AppThemePalette.RUBY_ROSE -> if (darkTheme) RubyRoseDarkColorScheme else RubyRoseLightColorScheme
             AppThemePalette.COBALT_SHIELD -> if (darkTheme) CaptainAmericaDarkColorScheme else CaptainAmericaLightColorScheme
+            AppThemePalette.SKY_AZURE -> if (darkTheme) SkyAzureDarkColorScheme else SkyAzureLightColorScheme
+            AppThemePalette.OCEAN_TEAL -> if (darkTheme) OceanTealDarkColorScheme else OceanTealLightColorScheme
+            AppThemePalette.ROYAL_VIOLET -> if (darkTheme) RoyalVioletDarkColorScheme else RoyalVioletLightColorScheme
             AppThemePalette.BAT_NOIR -> if (darkTheme) BatmanDarkColorScheme else BatmanLightColorScheme
             AppThemePalette.NOIR -> if (darkTheme) NoirDarkColorScheme else NoirLightColorScheme
         }

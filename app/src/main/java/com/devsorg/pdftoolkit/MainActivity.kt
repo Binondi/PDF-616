@@ -55,6 +55,7 @@ import com.devsorg.pdftoolkit.ui.theme.PDF616Theme
 import com.devsorg.pdftoolkit.ui.theme.ThemePreferences
 import com.devsorg.pdftoolkit.ui.theme.resolveDarkTheme
 import com.devsorg.pdftoolkit.ui.tools.CompressPdfDialog
+import com.devsorg.pdftoolkit.ui.tools.DuplicateCleanerSheet
 import com.devsorg.pdftoolkit.ui.tools.IdCardPdfDialog
 import com.devsorg.pdftoolkit.ui.tools.MergePdfsDialog
 import com.devsorg.pdftoolkit.ui.tools.PdfToolAction
@@ -257,6 +258,22 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                val shareMultiplePdfs: (List<PdfDocumentItem>) -> Unit = { docs ->
+                    if (docs.size == 1) {
+                        sharePdf(docs.first())
+                    } else if (docs.size > 1) {
+                        val uris = ArrayList(docs.map { it.uri })
+                        val shareIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                            type = "application/pdf"
+                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(
+                            Intent.createChooser(shareIntent, "Share ${docs.size} PDFs")
+                        )
+                    }
+                }
+
                 val activeScreen = when {
                     uiState.scanPreviewPages.isNotEmpty() -> ActiveScreen.SCAN_PREVIEW
                     viewingDocument != null -> ActiveScreen.PDF_VIEWER
@@ -419,10 +436,57 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenDocument = { doc -> viewingDocument = doc },
                                     onShareDocument = sharePdf,
+                                    onShareDocuments = shareMultiplePdfs,
                                     onChangeCategory = { doc, newCat ->
                                         homeViewModel.changeDocumentCategory(doc, newCat)
                                         scope.launch {
                                             snackbarHostState.showSnackbar("Moved to ${newCat.label}")
+                                        }
+                                    },
+                                    onChangeDocumentsCategory = { docs, newCat ->
+                                        homeViewModel.changeDocumentsCategory(docs, newCat)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                "Moved ${docs.size} PDFs to ${newCat.label}"
+                                            )
+                                        }
+                                    },
+                                    onDeleteDocument = { doc ->
+                                        homeViewModel.deleteDocument(doc) { result ->
+                                            scope.launch {
+                                                result.onSuccess {
+                                                    snackbarHostState.showSnackbar("Deleted ${doc.title}.pdf")
+                                                }.onFailure { err ->
+                                                    snackbarHostState.showSnackbar(
+                                                        err.localizedMessage ?: "Unable to delete PDF"
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onDeleteDocuments = { docs ->
+                                        homeViewModel.deleteDocuments(docs) { deleted, failed ->
+                                            scope.launch {
+                                                val msg = if (failed == 0) {
+                                                    "Deleted $deleted PDF(s)"
+                                                } else {
+                                                    "Deleted $deleted PDF(s), $failed failed"
+                                                }
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
+                                        }
+                                    },
+                                    onMergeDocuments = { docs, name ->
+                                        homeViewModel.mergeDocuments(docs, name) { result ->
+                                            scope.launch {
+                                                result.onSuccess { msg ->
+                                                    snackbarHostState.showSnackbar(msg)
+                                                }.onFailure { err ->
+                                                    snackbarHostState.showSnackbar(
+                                                        err.localizedMessage ?: "Merge failed"
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 )
@@ -465,6 +529,8 @@ class MainActivity : ComponentActivity() {
                                 if (tool == PdfToolAction.ID_CARD) {
                                     idFrontUri = null
                                     idBackUri = null
+                                } else if (tool == PdfToolAction.FIND_DUPLICATES) {
+                                    homeViewModel.scanForDuplicates()
                                 }
                                 activeToolAction = tool
                             }
@@ -570,6 +636,27 @@ class MainActivity : ComponentActivity() {
                                                 err.localizedMessage ?: "ID Card creation failed"
                                             )
                                         }
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    PdfToolAction.FIND_DUPLICATES -> {
+                        DuplicateCleanerSheet(
+                            groups = uiState.duplicateGroups,
+                            isScanning = uiState.isScanningDuplicates,
+                            onDismiss = { activeToolAction = null },
+                            onDeleteSelected = { docsToDelete ->
+                                homeViewModel.deleteDocuments(docsToDelete) { deleted, failed ->
+                                    scope.launch {
+                                        activeToolAction = null
+                                        val msg = if (failed == 0) {
+                                            "Removed $deleted duplicate PDF(s)"
+                                        } else {
+                                            "Removed $deleted duplicate(s), $failed failed"
+                                        }
+                                        snackbarHostState.showSnackbar(msg)
                                     }
                                 }
                             }

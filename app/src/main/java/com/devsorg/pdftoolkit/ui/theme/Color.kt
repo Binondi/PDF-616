@@ -21,6 +21,18 @@ enum class AppThemePalette(
         secondaryPreview = Color(0xFFA3F5B5),
         tertiaryPreview = Color(0xFF4C662B)
     ),
+    MINT_SAGE(
+        label = "Mint Sage",
+        primaryPreview = Color(0xFF2E6B58),
+        secondaryPreview = Color(0xFFB3F1D8),
+        tertiaryPreview = Color(0xFF476474)
+    ),
+    DEEP_FOREST(
+        label = "Deep Forest",
+        primaryPreview = Color(0xFF3B691E),
+        secondaryPreview = Color(0xFFBCEE96),
+        tertiaryPreview = Color(0xFF2B6859)
+    ),
     SPIDER_BLUE(
         label = "Spider Blue",
         primaryPreview = Color(0xFFB3261E),
@@ -33,11 +45,35 @@ enum class AppThemePalette(
         secondaryPreview = Color(0xFFE0A100),
         tertiaryPreview = Color(0xFF00677F)
     ),
+    RUBY_ROSE(
+        label = "Ruby Rose",
+        primaryPreview = Color(0xFFA9264B),
+        secondaryPreview = Color(0xFFFFD9E0),
+        tertiaryPreview = Color(0xFF7B5733)
+    ),
     COBALT_SHIELD(
         label = "Cobalt Shield",
         primaryPreview = Color(0xFF1A4E9C),
         secondaryPreview = Color(0xFFB72727),
         tertiaryPreview = Color(0xFFD8E3F8)
+    ),
+    SKY_AZURE(
+        label = "Sky Azure",
+        primaryPreview = Color(0xFF0061A4),
+        secondaryPreview = Color(0xFFD1E4FF),
+        tertiaryPreview = Color(0xFF4A5C92)
+    ),
+    OCEAN_TEAL(
+        label = "Ocean Teal",
+        primaryPreview = Color(0xFF006874),
+        secondaryPreview = Color(0xFF9EEFFD),
+        tertiaryPreview = Color(0xFF3E6657)
+    ),
+    ROYAL_VIOLET(
+        label = "Royal Violet",
+        primaryPreview = Color(0xFF6750A4),
+        secondaryPreview = Color(0xFFEADDFF),
+        tertiaryPreview = Color(0xFF7D5260)
     ),
     BAT_NOIR(
         label = "Bat Noir",
@@ -453,4 +489,275 @@ val NoirDarkColorScheme: ColorScheme = darkColorScheme(
     surfaceContainer = Color(0xFF1E2022),
     surfaceContainerHigh = Color(0xFF292B2D),
     surfaceContainerHighest = Color(0xFF343638)
+)
+
+// ---------------------------------------------------------------------------
+// Helper for clean, complete shade palettes (zero baseline color leaks)
+// ---------------------------------------------------------------------------
+private fun shadeLightColorScheme(
+    primary: Color,
+    primaryContainer: Color,
+    onPrimaryContainer: Color,
+    secondary: Color,
+    secondaryContainer: Color,
+    onSecondaryContainer: Color,
+    tertiary: Color,
+    tertiaryContainer: Color,
+    onTertiaryContainer: Color,
+    surfaceTintBase: Color
+): ColorScheme = lightColorScheme(
+    primary = primary,
+    onPrimary = Color.White,
+    primaryContainer = primaryContainer,
+    onPrimaryContainer = onPrimaryContainer,
+    secondary = secondary,
+    onSecondary = Color.White,
+    secondaryContainer = secondaryContainer,
+    onSecondaryContainer = onSecondaryContainer,
+    tertiary = tertiary,
+    onTertiary = Color.White,
+    tertiaryContainer = tertiaryContainer,
+    onTertiaryContainer = onTertiaryContainer,
+    background = Color(0xFFFAFBFB).copy(
+        red = (0.97f + surfaceTintBase.red * 0.02f).coerceIn(0f, 1f),
+        green = (0.97f + surfaceTintBase.green * 0.02f).coerceIn(0f, 1f),
+        blue = (0.97f + surfaceTintBase.blue * 0.02f).coerceIn(0f, 1f)
+    ),
+    onBackground = Color(0xFF191C1D),
+    surface = Color(0xFFFAFBFB).copy(
+        red = (0.97f + surfaceTintBase.red * 0.02f).coerceIn(0f, 1f),
+        green = (0.97f + surfaceTintBase.green * 0.02f).coerceIn(0f, 1f),
+        blue = (0.97f + surfaceTintBase.blue * 0.02f).coerceIn(0f, 1f)
+    ),
+    onSurface = Color(0xFF191C1D),
+    surfaceVariant = Color(0xFFE0E3E5),
+    onSurfaceVariant = Color(0xFF434749),
+    surfaceTint = primary,
+    outline = Color(0xFF73777A),
+    outlineVariant = Color(0xFFC3C7CA),
+    surfaceDim = Color(0xFFD8DADC),
+    surfaceBright = Color(0xFFFAFBFB),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF3F5F6),
+    surfaceContainer = Color(0xFFEDEFF0),
+    surfaceContainerHigh = Color(0xFFE7E9EB),
+    surfaceContainerHighest = Color(0xFFE1E3E5)
+)
+
+private fun shadeDarkColorScheme(
+    primary: Color,
+    onPrimary: Color,
+    primaryContainer: Color,
+    onPrimaryContainer: Color,
+    secondary: Color,
+    onSecondary: Color,
+    secondaryContainer: Color,
+    onSecondaryContainer: Color,
+    tertiary: Color,
+    onTertiary: Color,
+    tertiaryContainer: Color,
+    onTertiaryContainer: Color
+): ColorScheme = darkColorScheme(
+    primary = primary,
+    onPrimary = onPrimary,
+    primaryContainer = primaryContainer,
+    onPrimaryContainer = onPrimaryContainer,
+    secondary = secondary,
+    onSecondary = onSecondary,
+    secondaryContainer = secondaryContainer,
+    onSecondaryContainer = onSecondaryContainer,
+    tertiary = tertiary,
+    onTertiary = onTertiary,
+    tertiaryContainer = tertiaryContainer,
+    onTertiaryContainer = onTertiaryContainer,
+    background = Color(0xFF111314),
+    onBackground = Color(0xFFE2E4E6),
+    surface = Color(0xFF111314),
+    onSurface = Color(0xFFE2E4E6),
+    surfaceVariant = Color(0xFF424648),
+    onSurfaceVariant = Color(0xFFC2C6C9),
+    surfaceTint = primary,
+    outline = Color(0xFF8C9093),
+    outlineVariant = Color(0xFF424648),
+    surfaceDim = Color(0xFF111314),
+    surfaceBright = Color(0xFF373A3C),
+    surfaceContainerLowest = Color(0xFF0C0E0F),
+    surfaceContainerLow = Color(0xFF191C1D),
+    surfaceContainer = Color(0xFF1D2022),
+    surfaceContainerHigh = Color(0xFF282B2D),
+    surfaceContainerHighest = Color(0xFF333638)
+)
+
+// 7. Mint Sage
+val MintSageLightColorScheme = shadeLightColorScheme(
+    primary = Color(0xFF2E6B58),
+    primaryContainer = Color(0xFFB3F1D8),
+    onPrimaryContainer = Color(0xFF002117),
+    secondary = Color(0xFF4B6359),
+    secondaryContainer = Color(0xFFCDE9DC),
+    onSecondaryContainer = Color(0xFF072018),
+    tertiary = Color(0xFF476474),
+    tertiaryContainer = Color(0xFFCBE7F9),
+    onTertiaryContainer = Color(0xFF021F2E),
+    surfaceTintBase = Color(0xFF2E6B58)
+)
+
+val MintSageDarkColorScheme = shadeDarkColorScheme(
+    primary = Color(0xFF97D5BD),
+    onPrimary = Color(0xFF00382B),
+    primaryContainer = Color(0xFF11513F),
+    onPrimaryContainer = Color(0xFFB3F1D8),
+    secondary = Color(0xFFB2CCC0),
+    onSecondary = Color(0xFF1D352C),
+    secondaryContainer = Color(0xFF344C42),
+    onSecondaryContainer = Color(0xFFCDE9DC),
+    tertiary = Color(0xFFAFCCDE),
+    onTertiary = Color(0xFF173443),
+    tertiaryContainer = Color(0xFF2F4B5B),
+    onTertiaryContainer = Color(0xFFCBE7F9)
+)
+
+// 8. Deep Forest
+val DeepForestLightColorScheme = shadeLightColorScheme(
+    primary = Color(0xFF3B691E),
+    primaryContainer = Color(0xFFBCEE96),
+    onPrimaryContainer = Color(0xFF0C2000),
+    secondary = Color(0xFF55624C),
+    secondaryContainer = Color(0xFFD8E7CB),
+    onSecondaryContainer = Color(0xFF131F0D),
+    tertiary = Color(0xFF2B6859),
+    tertiaryContainer = Color(0xFFAFEFDC),
+    onTertiaryContainer = Color(0xFF002019),
+    surfaceTintBase = Color(0xFF3B691E)
+)
+
+val DeepForestDarkColorScheme = shadeDarkColorScheme(
+    primary = Color(0xFFA1D17C),
+    onPrimary = Color(0xFF183800),
+    primaryContainer = Color(0xFF265006),
+    onPrimaryContainer = Color(0xFFBCEE96),
+    secondary = Color(0xFFBCCBB0),
+    onSecondary = Color(0xFF273420),
+    secondaryContainer = Color(0xFF3E4A35),
+    onSecondaryContainer = Color(0xFFD8E7CB),
+    tertiary = Color(0xFF94D3C0),
+    onTertiary = Color(0xFF00382D),
+    tertiaryContainer = Color(0xFF0E5042),
+    onTertiaryContainer = Color(0xFFAFEFDC)
+)
+
+// 9. Ruby Rose
+val RubyRoseLightColorScheme = shadeLightColorScheme(
+    primary = Color(0xFFA9264B),
+    primaryContainer = Color(0xFFFFD9E0),
+    onPrimaryContainer = Color(0xFF3F0016),
+    secondary = Color(0xFF75565C),
+    secondaryContainer = Color(0xFFFFD9DF),
+    onSecondaryContainer = Color(0xFF2B151A),
+    tertiary = Color(0xFF7B5733),
+    tertiaryContainer = Color(0xFFFFDCBE),
+    onTertiaryContainer = Color(0xFF2D1600),
+    surfaceTintBase = Color(0xFFA9264B)
+)
+
+val RubyRoseDarkColorScheme = shadeDarkColorScheme(
+    primary = Color(0xFFFFB2C0),
+    onPrimary = Color(0xFF660027),
+    primaryContainer = Color(0xFF8A0E36),
+    onPrimaryContainer = Color(0xFFFFD9E0),
+    secondary = Color(0xFFE4BDC3),
+    onSecondary = Color(0xFF43292E),
+    secondaryContainer = Color(0xFF5B3F45),
+    onSecondaryContainer = Color(0xFFFFD9DF),
+    tertiary = Color(0xFFEDBE91),
+    onTertiary = Color(0xFF472A09),
+    tertiaryContainer = Color(0xFF61401E),
+    onTertiaryContainer = Color(0xFFFFDCBE)
+)
+
+// 10. Sky Azure
+val SkyAzureLightColorScheme = shadeLightColorScheme(
+    primary = Color(0xFF0061A4),
+    primaryContainer = Color(0xFFD1E4FF),
+    onPrimaryContainer = Color(0xFF001D36),
+    secondary = Color(0xFF535F70),
+    secondaryContainer = Color(0xFFD7E3F7),
+    onSecondaryContainer = Color(0xFF101C2B),
+    tertiary = Color(0xFF4A5C92),
+    tertiaryContainer = Color(0xFFDCE1FF),
+    onTertiaryContainer = Color(0xFF00174B),
+    surfaceTintBase = Color(0xFF0061A4)
+)
+
+val SkyAzureDarkColorScheme = shadeDarkColorScheme(
+    primary = Color(0xFF9ECAFF),
+    onPrimary = Color(0xFF003258),
+    primaryContainer = Color(0xFF00497D),
+    onPrimaryContainer = Color(0xFFD1E4FF),
+    secondary = Color(0xFFBBC7DB),
+    onSecondary = Color(0xFF253140),
+    secondaryContainer = Color(0xFF3B4858),
+    onSecondaryContainer = Color(0xFFD7E3F7),
+    tertiary = Color(0xFFB4C4FF),
+    onTertiary = Color(0xFF1A2D60),
+    tertiaryContainer = Color(0xFF324478),
+    onTertiaryContainer = Color(0xFFDCE1FF)
+)
+
+// 11. Ocean Teal
+val OceanTealLightColorScheme = shadeLightColorScheme(
+    primary = Color(0xFF006874),
+    primaryContainer = Color(0xFF9EEFFD),
+    onPrimaryContainer = Color(0xFF001F24),
+    secondary = Color(0xFF4A6267),
+    secondaryContainer = Color(0xFFCDE7EC),
+    onSecondaryContainer = Color(0xFF051F23),
+    tertiary = Color(0xFF3E6657),
+    tertiaryContainer = Color(0xFFC1ECD9),
+    onTertiaryContainer = Color(0xFF002117),
+    surfaceTintBase = Color(0xFF006874)
+)
+
+val OceanTealDarkColorScheme = shadeDarkColorScheme(
+    primary = Color(0xFF82D3E0),
+    onPrimary = Color(0xFF00363D),
+    primaryContainer = Color(0xFF004F58),
+    onPrimaryContainer = Color(0xFF9EEFFD),
+    secondary = Color(0xFFB1CBD0),
+    onSecondary = Color(0xFF1C3438),
+    secondaryContainer = Color(0xFF334B4F),
+    onSecondaryContainer = Color(0xFFCDE7EC),
+    tertiary = Color(0xFFA5D0BD),
+    onTertiary = Color(0xFF0B372A),
+    tertiaryContainer = Color(0xFF264E40),
+    onTertiaryContainer = Color(0xFFC1ECD9)
+)
+
+// 12. Royal Violet
+val RoyalVioletLightColorScheme = shadeLightColorScheme(
+    primary = Color(0xFF6750A4),
+    primaryContainer = Color(0xFFEADDFF),
+    onPrimaryContainer = Color(0xFF21005D),
+    secondary = Color(0xFF625B71),
+    secondaryContainer = Color(0xFFE8DEF8),
+    onSecondaryContainer = Color(0xFF1D192B),
+    tertiary = Color(0xFF7D5260),
+    tertiaryContainer = Color(0xFFFFD8E4),
+    onTertiaryContainer = Color(0xFF31111D),
+    surfaceTintBase = Color(0xFF6750A4)
+)
+
+val RoyalVioletDarkColorScheme = shadeDarkColorScheme(
+    primary = Color(0xFFD0BCFF),
+    onPrimary = Color(0xFF381E72),
+    primaryContainer = Color(0xFF4F378B),
+    onPrimaryContainer = Color(0xFFEADDFF),
+    secondary = Color(0xFFCCC2DC),
+    onSecondary = Color(0xFF332D41),
+    secondaryContainer = Color(0xFF4A4458),
+    onSecondaryContainer = Color(0xFFE8DEF8),
+    tertiary = Color(0xFFEFB8C8),
+    onTertiary = Color(0xFF492532),
+    tertiaryContainer = Color(0xFF633B48),
+    onTertiaryContainer = Color(0xFFFFD8E4)
 )

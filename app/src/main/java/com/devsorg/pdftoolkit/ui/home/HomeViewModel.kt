@@ -7,6 +7,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.devsorg.pdftoolkit.data.DevicePdfRepository
+import com.devsorg.pdftoolkit.data.DuplicateGroup
+import com.devsorg.pdftoolkit.data.DuplicatePdfDetector
 import com.devsorg.pdftoolkit.data.PdfGenerator
 import com.devsorg.pdftoolkit.data.PdfToolkitProcessor
 import com.devsorg.pdftoolkit.data.ScanFilter
@@ -54,7 +56,9 @@ data class HomeUiState(
     val scanPreviewPages: List<ScanPageDraft> = emptyList(),
     val isPreparingScan: Boolean = false,
     val isSavingPdf: Boolean = false,
-    val savingMessage: String = ""
+    val savingMessage: String = "",
+    val duplicateGroups: List<DuplicateGroup> = emptyList(),
+    val isScanningDuplicates: Boolean = false
 )
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
@@ -74,6 +78,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val isPreparingScan = MutableStateFlow(false)
     private val isSavingPdf = MutableStateFlow(false)
     private val savingMessage = MutableStateFlow("")
+    private val duplicateGroups = MutableStateFlow<List<DuplicateGroup>>(emptyList())
+    private val isScanningDuplicates = MutableStateFlow(false)
 
     val uiState: StateFlow<HomeUiState> = combine(
         isLoading,
@@ -88,7 +94,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         scanPreviewPages,
         isPreparingScan,
         isSavingPdf,
-        savingMessage
+        savingMessage,
+        duplicateGroups,
+        isScanningDuplicates
     ) { values ->
         val loading = values[0] as Boolean
         @Suppress("UNCHECKED_CAST")
@@ -105,6 +113,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val preparing = values[10] as Boolean
         val saving = values[11] as Boolean
         val saveMsg = values[12] as String
+        @Suppress("UNCHECKED_CAST")
+        val dupGroups = values[13] as List<DuplicateGroup>
+        val scanningDups = values[14] as Boolean
 
         val counts = buildMap {
             put(PdfCategory.ALL, docs.size)
@@ -158,7 +169,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             scanPreviewPages = previewPages,
             isPreparingScan = preparing,
             isSavingPdf = saving,
-            savingMessage = saveMsg
+            savingMessage = saveMsg,
+            duplicateGroups = dupGroups,
+            isScanningDuplicates = scanningDups
         )
     }.stateIn(
         scope = viewModelScope,
@@ -191,6 +204,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         repository.setManualCategory(document.uri, newCategory)
         documents.value = documents.value.map { item ->
             if (item.id == document.id) item.copy(category = newCategory) else item
+        }
+    }
+
+    fun changeDocumentsCategory(targetDocs: List<PdfDocumentItem>, newCategory: PdfCategory) {
+        val targetIds = targetDocs.map { it.id }.toSet()
+        targetDocs.forEach { repository.setManualCategory(it.uri, newCategory) }
+        documents.value = documents.value.map { item ->
+            if (item.id in targetIds) item.copy(category = newCategory) else item
         }
     }
 
@@ -361,6 +382,35 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 documents.value = documents.value.filterNot { it.id == document.id }
             }
             onComplete(result)
+        }
+    }
+
+    fun deleteDocuments(
+        targetDocs: List<PdfDocumentItem>,
+        onComplete: (Int, Int) -> Unit
+    ) {
+        viewModelScope.launch {
+            var deletedCount = 0
+            val deletedIds = mutableSetOf<String>()
+            for (doc in targetDocs) {
+                if (repository.deletePdf(doc).isSuccess) {
+                    deletedCount++
+                    deletedIds.add(doc.id)
+                }
+            }
+            if (deletedIds.isNotEmpty()) {
+                documents.value = documents.value.filterNot { it.id in deletedIds }
+            }
+            onComplete(deletedCount, targetDocs.size - deletedCount)
+        }
+    }
+
+    fun scanForDuplicates() {
+        viewModelScope.launch {
+            isScanningDuplicates.value = true
+            val context = getApplication<Application>().applicationContext
+            duplicateGroups.value = DuplicatePdfDetector.findDuplicates(context, documents.value)
+            isScanningDuplicates.value = false
         }
     }
 

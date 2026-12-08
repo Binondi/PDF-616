@@ -17,26 +17,39 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -45,22 +58,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import com.devsorg.pdftoolkit.R
 import com.devsorg.pdftoolkit.ui.components.ExpressiveActionRow
 import com.devsorg.pdftoolkit.ui.components.ExpressiveGroupedContainer
 import com.devsorg.pdftoolkit.ui.components.ExpressiveSectionHeader
-import com.devsorg.pdftoolkit.ui.components.ExpressiveSelectableRow
 import com.devsorg.pdftoolkit.ui.components.ExpressiveSwitchRow
 import com.devsorg.pdftoolkit.ui.components.expressiveItemShape
 import com.devsorg.pdftoolkit.ui.theme.AppThemeMode
 import com.devsorg.pdftoolkit.ui.theme.AppThemePalette
 import com.devsorg.pdftoolkit.ui.theme.ThemeSettings
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     themeSettings: ThemeSettings,
@@ -257,19 +271,52 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Theme Mode
+            // 2. Theme Mode (Material 3 Expressive Connected ButtonGroup)
             Column {
                 ExpressiveSectionHeader("Theme mode")
-                ExpressiveGroupedContainer {
-                    val modes = AppThemeMode.entries
+                val modes = AppThemeMode.entries
+                ButtonGroup(
+                    overflowIndicator = { menuState ->
+                        ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     modes.forEachIndexed { index, mode ->
-                        ExpressiveSelectableRow(
-                            title = mode.label,
-                            selected = themeSettings.themeMode == mode,
-                            shape = expressiveItemShape(index, modes.size),
-                            onClick = {
-                                onUpdateThemeSettings(themeSettings.copy(themeMode = mode))
-                            }
+                        val isSelected = themeSettings.themeMode == mode
+                        val modeIcon = when (mode) {
+                            AppThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
+                            AppThemeMode.LIGHT -> Icons.Rounded.LightMode
+                            AppThemeMode.DARK -> Icons.Rounded.DarkMode
+                        }
+                        customItem(
+                            buttonGroupContent = {
+                                val shapes = when (index) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                }
+                                ToggleButton(
+                                    checked = isSelected,
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            onUpdateThemeSettings(
+                                                themeSettings.copy(themeMode = mode)
+                                            )
+                                        }
+                                    },
+                                    shapes = shapes,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = modeIcon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(mode.label)
+                                }
+                            },
+                            menuContent = {}
                         )
                     }
                 }
@@ -296,7 +343,49 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. Developer & Repository
+            // 4. Support & Donate
+            Column {
+                ExpressiveSectionHeader("Support the developer")
+                ExpressiveGroupedContainer {
+                    ExpressiveActionRow(
+                        title = "GitHub Sponsors",
+                        subtitle = "github.com/sponsors/Binondi",
+                        icon = Icons.Rounded.Favorite,
+                        shape = expressiveItemShape(0, 5),
+                        onClick = { openUrl("https://github.com/sponsors/Binondi") }
+                    )
+                    ExpressiveActionRow(
+                        title = "Ko-fi",
+                        subtitle = "ko-fi.com/binondi",
+                        icon = Icons.Rounded.Coffee,
+                        shape = expressiveItemShape(1, 5),
+                        onClick = { openUrl("https://ko-fi.com/binondi") }
+                    )
+                    ExpressiveActionRow(
+                        title = "Buy Me a Coffee",
+                        subtitle = "buymeacoffee.com/binondi",
+                        icon = Icons.Rounded.LocalCafe,
+                        shape = expressiveItemShape(2, 5),
+                        onClick = { openUrl("https://buymeacoffee.com/binondi") }
+                    )
+                    ExpressiveActionRow(
+                        title = "PayPal",
+                        subtitle = "paypal.me/BinondiBorthakur56",
+                        painter = painterResource(R.drawable.ic_paypal),
+                        shape = expressiveItemShape(3, 5),
+                        onClick = { openUrl("https://www.paypal.com/paypalme/BinondiBorthakur56") }
+                    )
+                    ExpressiveActionRow(
+                        title = "Razorpay",
+                        subtitle = "razorpay.me/@thecodebot",
+                        icon = Icons.Rounded.Payments,
+                        shape = expressiveItemShape(4, 5),
+                        onClick = { openUrl("https://razorpay.me/@thecodebot") }
+                    )
+                }
+            }
+
+            // 5. Developer & Repository
             Column {
                 ExpressiveSectionHeader("Developer & project")
                 ExpressiveGroupedContainer {
@@ -304,35 +393,42 @@ fun SettingsScreen(
                         title = "PDF-616 on GitHub",
                         subtitle = "github.com/Binondi/PDF-616",
                         icon = Icons.Rounded.Code,
-                        shape = expressiveItemShape(0, 5),
+                        shape = expressiveItemShape(0, 6),
                         onClick = { openUrl("https://github.com/Binondi/PDF-616") }
                     )
                     ExpressiveActionRow(
-                        title = "Support & issues",
-                        subtitle = "Report bugs or request features on GitHub",
+                        title = "Report bugs & feedback",
+                        subtitle = "github.com/Binondi/PDF-616/issues",
                         icon = Icons.Rounded.BugReport,
-                        shape = expressiveItemShape(1, 5),
+                        shape = expressiveItemShape(1, 6),
                         onClick = { openUrl("https://github.com/Binondi/PDF-616/issues") }
+                    )
+                    ExpressiveActionRow(
+                        title = "Developer website",
+                        subtitle = "binondi.vercel.app",
+                        icon = Icons.Rounded.Language,
+                        shape = expressiveItemShape(2, 6),
+                        onClick = { openUrl("https://binondi.vercel.app") }
                     )
                     ExpressiveActionRow(
                         title = "Developer GitHub",
                         subtitle = "@Binondi",
                         icon = Icons.Rounded.Person,
-                        shape = expressiveItemShape(2, 5),
+                        shape = expressiveItemShape(3, 6),
                         onClick = { openUrl("https://github.com/Binondi") }
                     )
                     ExpressiveActionRow(
                         title = "Developer Instagram",
                         subtitle = "@_b_borthakur",
-                        icon = Icons.Rounded.CameraAlt,
-                        shape = expressiveItemShape(3, 5),
+                        painter = painterResource(R.drawable.ic_instagram),
+                        shape = expressiveItemShape(4, 6),
                         onClick = { openUrl("https://instagram.com/_b_borthakur") }
                     )
                     ExpressiveActionRow(
                         title = "PDF-616",
-                        subtitle = "Version 1.0 • Material 3 Expressive",
+                        subtitle = "Version 1.0",
                         icon = Icons.Rounded.Info,
-                        shape = expressiveItemShape(4, 5),
+                        shape = expressiveItemShape(5, 6),
                         onClick = {}
                     )
                 }

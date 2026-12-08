@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material3.Card
@@ -38,7 +39,8 @@ enum class PdfToolAction {
     MERGE,
     SPLIT,
     COMPRESS,
-    ID_CARD
+    ID_CARD,
+    FIND_DUPLICATES
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,6 +107,14 @@ fun ToolsBottomSheet(
                 containerTint = MaterialTheme.colorScheme.primaryContainer,
                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                 onClick = { onSelectTool(PdfToolAction.ID_CARD) }
+            )
+            ToolOptionCard(
+                icon = Icons.Rounded.CleaningServices,
+                title = "Find Duplicate PDFs",
+                description = "Detect exact duplicate files & free up storage",
+                containerTint = MaterialTheme.colorScheme.secondaryContainer,
+                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                onClick = { onSelectTool(PdfToolAction.FIND_DUPLICATES) }
             )
         }
     }

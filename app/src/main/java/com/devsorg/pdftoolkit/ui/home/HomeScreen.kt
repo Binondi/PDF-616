@@ -1,10 +1,13 @@
 package com.devsorg.pdftoolkit.ui.home
 
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,13 +36,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
@@ -48,6 +54,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapVert
@@ -55,6 +62,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -88,6 +96,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -108,6 +117,7 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.size.Precision
 import com.devsorg.pdftoolkit.R
+import com.devsorg.pdftoolkit.data.PdfGenerator
 import com.devsorg.pdftoolkit.model.PdfCategory
 import com.devsorg.pdftoolkit.model.PdfDocumentItem
 import com.devsorg.pdftoolkit.ui.components.ExpressiveActionRow
@@ -133,80 +143,145 @@ fun HomeScreen(
     onImportImagesClick: () -> Unit,
     onOpenDocument: (PdfDocumentItem) -> Unit,
     onShareDocument: (PdfDocumentItem) -> Unit,
+    onShareDocuments: (List<PdfDocumentItem>) -> Unit,
     onChangeCategory: (PdfDocumentItem, PdfCategory) -> Unit,
+    onChangeDocumentsCategory: (List<PdfDocumentItem>, PdfCategory) -> Unit,
+    onDeleteDocument: (PdfDocumentItem) -> Unit,
+    onDeleteDocuments: (List<PdfDocumentItem>) -> Unit,
+    onMergeDocuments: (List<PdfDocumentItem>, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchExpanded by remember { mutableStateOf(false) }
     var showViewSortSheet by remember { mutableStateOf(false) }
     var showImportMenu by remember { mutableStateOf(false) }
     var actionTargetDoc by remember { mutableStateOf<PdfDocumentItem?>(null) }
-    var categoryPickerDoc by remember { mutableStateOf<PdfDocumentItem?>(null) }
+    var categoryPickerDocs by remember { mutableStateOf<List<PdfDocumentItem>>(emptyList()) }
+    var deleteConfirmDocs by remember { mutableStateOf<List<PdfDocumentItem>>(emptyList()) }
+    var mergeConfirmDocs by remember { mutableStateOf<List<PdfDocumentItem>>(emptyList()) }
+
+    val selectedIds = remember { mutableStateListOf<String>() }
+    val isSelectionMode = selectedIds.isNotEmpty()
+    val selectedDocs = remember(uiState.allDocuments, selectedIds.toList()) {
+        val idSet = selectedIds.toSet()
+        uiState.allDocuments.filter { it.id in idSet }
+    }
+
+    BackHandler(enabled = isSelectionMode) {
+        selectedIds.clear()
+    }
+
+    fun toggleSelection(docId: String) {
+        if (docId in selectedIds) {
+            selectedIds.remove(docId)
+        } else {
+            selectedIds.add(docId)
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(36.dp)
+            if (isSelectionMode) {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { selectedIds.clear() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear selection"
+                            )
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = "${selectedIds.size} selected",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            val visibleIds = uiState.filteredDocuments.map { it.id }
+                            if (selectedIds.size == visibleIds.size && visibleIds.isNotEmpty()) {
+                                selectedIds.clear()
+                            } else {
+                                selectedIds.clear()
+                                selectedIds.addAll(visibleIds)
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.SelectAll,
+                                contentDescription = "Select all"
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PictureAsPdf,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(20.dp)
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PictureAsPdf,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${uiState.allDocuments.size} PDFs organized",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        Column {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "${uiState.allDocuments.size} PDFs organized",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            searchExpanded = !searchExpanded
+                            if (!searchExpanded) onSearchQueryChange("")
+                        }) {
+                            Icon(
+                                imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                                contentDescription = "Search PDFs"
                             )
                         }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        searchExpanded = !searchExpanded
-                        if (!searchExpanded) onSearchQueryChange("")
-                    }) {
-                        Icon(
-                            imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                            contentDescription = "Search PDFs"
-                        )
-                    }
-                    IconButton(onClick = { showViewSortSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "View & Sort options"
-                        )
-                    }
-                    IconButton(onClick = onSettingsClick) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                        IconButton(onClick = { showViewSortSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Library layout & sort"
+                            )
+                        }
+                        IconButton(onClick = onSettingsClick) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Settings"
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
-            )
+            }
         }
     ) { innerPadding ->
         Box(
@@ -215,7 +290,7 @@ fun HomeScreen(
                 .padding(innerPadding)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                AnimatedVisibility(visible = searchExpanded) {
+                AnimatedVisibility(visible = searchExpanded && !isSelectionMode) {
                     OutlinedTextField(
                         value = uiState.searchQuery,
                         onValueChange = onSearchQueryChange,
@@ -275,7 +350,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (uiState.connectedFoldersCount == 0) {
+                        if (uiState.connectedFoldersCount == 0 && !isSelectionMode) {
                             item(
                                 key = "connect_folders_banner",
                                 span = { GridItemSpan(maxLineSpan) },
@@ -309,9 +384,19 @@ fun HomeScreen(
                                 key = { it.id },
                                 contentType = { "pdf_grid" }
                             ) { document ->
+                                val isSelected = document.id in selectedIds
                                 PdfGridTile(
                                     document = document,
-                                    onOpenDocument = onOpenDocument,
+                                    isSelectionMode = isSelectionMode,
+                                    isSelected = isSelected,
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            toggleSelection(document.id)
+                                        } else {
+                                            onOpenDocument(document)
+                                        }
+                                    },
+                                    onLongClick = { toggleSelection(document.id) },
                                     onMoreClick = { actionTargetDoc = document }
                                 )
                             }
@@ -325,7 +410,7 @@ fun HomeScreen(
                             bottom = 112.dp
                         )
                     ) {
-                        if (uiState.connectedFoldersCount == 0) {
+                        if (uiState.connectedFoldersCount == 0 && !isSelectionMode) {
                             item(key = "connect_folders_banner", contentType = "banner") {
                                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                                     ConnectFoldersCard(
@@ -353,9 +438,19 @@ fun HomeScreen(
                                 key = { it.id },
                                 contentType = { "pdf_row" }
                             ) { document ->
+                                val isSelected = document.id in selectedIds
                                 PdfDocumentRow(
                                     document = document,
-                                    onOpenDocument = onOpenDocument,
+                                    isSelectionMode = isSelectionMode,
+                                    isSelected = isSelected,
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            toggleSelection(document.id)
+                                        } else {
+                                            onOpenDocument(document)
+                                        }
+                                    },
+                                    onLongClick = { toggleSelection(document.id) },
                                     onMoreClick = { actionTargetDoc = document }
                                 )
                             }
@@ -364,9 +459,9 @@ fun HomeScreen(
                 }
             }
 
-            // Expressive Import Card Menu (Image 2 style) floating above the toolbar
+            // Expressive Import Card Menu floating above the toolbar
             AnimatedVisibility(
-                visible = showImportMenu,
+                visible = showImportMenu && !isSelectionMode,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
@@ -406,56 +501,93 @@ fun HomeScreen(
                 }
             }
 
-            HorizontalFloatingToolbar(
-                expanded = true,
-                floatingActionButton = {
-                    FloatingToolbarDefaults.VibrantFloatingActionButton(
-                        onClick = {
-                            showImportMenu = false
-                            onScanClick()
+            if (isSelectionMode) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    floatingActionButton = {
+                        FloatingToolbarDefaults.VibrantFloatingActionButton(
+                            onClick = {
+                                if (selectedDocs.isNotEmpty()) {
+                                    onShareDocuments(selectedDocs)
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "Share selected"
+                            )
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DocumentScanner,
-                            contentDescription = "Scan document"
-                        )
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 16.dp),
+                    content = {
+                        if (selectedDocs.size >= 2) {
+                            IconButton(onClick = { mergeConfirmDocs = selectedDocs }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.CallMerge,
+                                    contentDescription = "Merge selected"
+                                )
+                            }
+                        }
+                        IconButton(onClick = { categoryPickerDocs = selectedDocs }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                contentDescription = "Move selected to category"
+                            )
+                        }
+                        IconButton(onClick = { deleteConfirmDocs = selectedDocs }) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Delete selected"
+                            )
+                        }
                     }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 16.dp),
-                content = {
-                    IconButton(onClick = {
-                        showImportMenu = false
-                        onToolsClick()
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoFixHigh,
-                            contentDescription = "PDF Tools"
-                        )
+                )
+            } else {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    floatingActionButton = {
+                        FloatingToolbarDefaults.VibrantFloatingActionButton(
+                            onClick = {
+                                showImportMenu = false
+                                onScanClick()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DocumentScanner,
+                                contentDescription = "Scan document"
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 16.dp),
+                    content = {
+                        IconButton(onClick = {
+                            showImportMenu = false
+                            onToolsClick()
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoFixHigh,
+                                contentDescription = "PDF Tools"
+                            )
+                        }
+                        IconButton(onClick = { showImportMenu = !showImportMenu }) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoLibrary,
+                                contentDescription = "Import"
+                            )
+                        }
                     }
-                    IconButton(onClick = { showImportMenu = !showImportMenu }) {
-                        Icon(
-                            imageVector = Icons.Rounded.PhotoLibrary,
-                            contentDescription = "Import"
-                        )
-                    }
-                    IconButton(onClick = {
-                        showImportMenu = false
-                        onSettingsClick()
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings"
-                        )
-                    }
-                }
-            )
+                )
+            }
         }
     }
 
-    // Original PDF-616 Library Layout & Sort Sheet
+    // Library Layout & Sort Sheet
     if (showViewSortSheet) {
         ModalBottomSheet(
             onDismissRequest = { showViewSortSheet = false },
@@ -478,7 +610,6 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold
                 )
 
-                // Document Display: Side-by-side Icon Tiles
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Documents",
@@ -537,7 +668,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Category Bar Style: Side-by-side Icon Tiles
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Categories",
@@ -598,7 +728,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Sort Chips + Direction Pill
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -650,6 +779,7 @@ fun HomeScreen(
         }
     }
 
+    // Single PDF Options Sheet (including Delete)
     val targetDoc = actionTargetDoc
     if (targetDoc != null) {
         ModalBottomSheet(
@@ -678,7 +808,7 @@ fun HomeScreen(
                     ExpressiveActionRow(
                         title = "Open PDF",
                         icon = Icons.Rounded.PictureAsPdf,
-                        shape = expressiveItemShape(0, 3),
+                        shape = expressiveItemShape(0, 4),
                         onClick = {
                             actionTargetDoc = null
                             onOpenDocument(targetDoc)
@@ -687,7 +817,7 @@ fun HomeScreen(
                     ExpressiveActionRow(
                         title = "Share",
                         icon = Icons.Rounded.Share,
-                        shape = expressiveItemShape(1, 3),
+                        shape = expressiveItemShape(1, 4),
                         onClick = {
                             actionTargetDoc = null
                             onShareDocument(targetDoc)
@@ -696,10 +826,19 @@ fun HomeScreen(
                     ExpressiveActionRow(
                         title = "Move to Category",
                         icon = Icons.AutoMirrored.Rounded.DriveFileMove,
-                        shape = expressiveItemShape(2, 3),
+                        shape = expressiveItemShape(2, 4),
                         onClick = {
                             actionTargetDoc = null
-                            categoryPickerDoc = targetDoc
+                            categoryPickerDocs = listOf(targetDoc)
+                        }
+                    )
+                    ExpressiveActionRow(
+                        title = "Delete",
+                        icon = Icons.Rounded.DeleteOutline,
+                        shape = expressiveItemShape(3, 4),
+                        onClick = {
+                            actionTargetDoc = null
+                            deleteConfirmDocs = listOf(targetDoc)
                         }
                     )
                 }
@@ -707,10 +846,10 @@ fun HomeScreen(
         }
     }
 
-    val moveDoc = categoryPickerDoc
-    if (moveDoc != null) {
+    // Move to Category Dialog (single or batch)
+    if (categoryPickerDocs.isNotEmpty()) {
         AlertDialog(
-            onDismissRequest = { categoryPickerDoc = null },
+            onDismissRequest = { categoryPickerDocs = emptyList() },
             title = { Text("Move to Category") },
             text = {
                 val transparentItemColors = ListItemDefaults.colors(
@@ -729,15 +868,119 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
-                                        categoryPickerDoc = null
-                                        onChangeCategory(moveDoc, category)
+                                        val docsToMove = categoryPickerDocs
+                                        categoryPickerDocs = emptyList()
+                                        if (docsToMove.size == 1) {
+                                            onChangeCategory(docsToMove.first(), category)
+                                        } else {
+                                            onChangeDocumentsCategory(docsToMove, category)
+                                            selectedIds.clear()
+                                        }
                                     }
                             )
                         }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { categoryPickerDoc = null }) {
+                TextButton(onClick = { categoryPickerDocs = emptyList() }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Delete Confirmation Dialog (single or batch)
+    if (deleteConfirmDocs.isNotEmpty()) {
+        val count = deleteConfirmDocs.size
+        AlertDialog(
+            onDismissRequest = { deleteConfirmDocs = emptyList() },
+            title = {
+                Text(if (count == 1) "Delete PDF?" else "Delete $count PDFs?")
+            },
+            text = {
+                val message = if (count == 1) {
+                    "This will permanently remove \"${deleteConfirmDocs.first().title}.pdf\"."
+                } else {
+                    "This will permanently remove $count selected PDF files."
+                }
+                Text(message)
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val toDelete = deleteConfirmDocs
+                        deleteConfirmDocs = emptyList()
+                        if (toDelete.size == 1) {
+                            onDeleteDocument(toDelete.first())
+                            selectedIds.remove(toDelete.first().id)
+                        } else {
+                            onDeleteDocuments(toDelete)
+                            selectedIds.clear()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmDocs = emptyList() }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Quick Merge Dialog from Multi-Selection
+    if (mergeConfirmDocs.size >= 2) {
+        var outputName by remember { mutableStateOf(PdfGenerator.generateDefaultFileName("Merged")) }
+        AlertDialog(
+            onDismissRequest = { if (!uiState.isSavingPdf) mergeConfirmDocs = emptyList() },
+            title = { Text("Merge ${mergeConfirmDocs.size} PDFs") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = outputName,
+                        onValueChange = { outputName = it },
+                        label = { Text("Output name") },
+                        suffix = { Text(".pdf") },
+                        singleLine = true,
+                        enabled = !uiState.isSavingPdf,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (uiState.isSavingPdf) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            LoadingIndicator()
+                            Text("Merging PDFs...", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val toMerge = mergeConfirmDocs
+                        onMergeDocuments(toMerge, outputName)
+                        mergeConfirmDocs = emptyList()
+                        selectedIds.clear()
+                    },
+                    enabled = !uiState.isSavingPdf && outputName.isNotBlank()
+                ) {
+                    Text("Merge")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { mergeConfirmDocs = emptyList() },
+                    enabled = !uiState.isSavingPdf
+                ) {
                     Text("Cancel")
                 }
             }
@@ -927,10 +1170,14 @@ private fun ConnectFoldersCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PdfDocumentRow(
     document: PdfDocumentItem,
-    onOpenDocument: (PdfDocumentItem) -> Unit,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -938,12 +1185,21 @@ private fun PdfDocumentRow(
         Formatter.formatShortFileSize(context, document.sizeBytes)
     }
     val thumbnailPath = document.thumbnailPath
+    val rowBg = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    } else {
+        Color.Transparent
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onOpenDocument(document) }
+                .background(rowBg)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -978,6 +1234,20 @@ private fun PdfDocumentRow(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp)
                     )
+                }
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Selected",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                 }
             }
 
@@ -1014,11 +1284,13 @@ private fun PdfDocumentRow(
                 )
             }
 
-            IconButton(onClick = onMoreClick) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "Document options"
-                )
+            if (!isSelectionMode) {
+                IconButton(onClick = onMoreClick) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Document options"
+                    )
+                }
             }
         }
         HorizontalDivider(
@@ -1028,10 +1300,14 @@ private fun PdfDocumentRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PdfGridTile(
     document: PdfDocumentItem,
-    onOpenDocument: (PdfDocumentItem) -> Unit,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1039,13 +1315,21 @@ private fun PdfGridTile(
         Formatter.formatShortFileSize(context, document.sizeBytes)
     }
     val thumbnailPath = document.thumbnailPath
+    val tileBg = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable { onOpenDocument(document) }
+            .background(tileBg)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1081,6 +1365,17 @@ private fun PdfGridTile(
                     modifier = Modifier.size(34.dp)
                 )
             }
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Selected",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(24.dp)
+                )
+            }
         }
 
         Row(
@@ -1103,15 +1398,17 @@ private fun PdfGridTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = onMoreClick,
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "Document options",
-                    modifier = Modifier.size(18.dp)
-                )
+            if (!isSelectionMode) {
+                IconButton(
+                    onClick = onMoreClick,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Document options",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
