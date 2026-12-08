@@ -1,17 +1,21 @@
 package com.devsorg.pdftoolkit.ui.home
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.devsorg.pdftoolkit.data.DevicePdfRepository
+import com.devsorg.pdftoolkit.data.DocumentQuad
 import com.devsorg.pdftoolkit.data.DuplicateGroup
 import com.devsorg.pdftoolkit.data.DuplicatePdfDetector
 import com.devsorg.pdftoolkit.data.PdfGenerator
 import com.devsorg.pdftoolkit.data.PdfToolkitProcessor
 import com.devsorg.pdftoolkit.data.ScanFilter
+import com.devsorg.pdftoolkit.data.ScanFilterAdjustments
+import com.devsorg.pdftoolkit.data.ScanFilterPreferences
 import com.devsorg.pdftoolkit.data.ScanImageProcessor
 import com.devsorg.pdftoolkit.data.ScanPageDraft
 import com.devsorg.pdftoolkit.model.PdfCategory
@@ -23,6 +27,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+
+enum class LibrarySection(val label: String) {
+    MY_SCANS("My Scans"),
+    ALL_PDFS("All PDFs")
+}
 
 enum class ViewStyle(val label: String) {
     GRID("Card Grid"),
@@ -48,6 +57,8 @@ data class HomeUiState(
     val selectedCategory: PdfCategory = PdfCategory.ALL,
     val searchQuery: String = "",
     val connectedFoldersCount: Int = 0,
+    val hasAllDevicePdfAccess: Boolean = false,
+    val librarySection: LibrarySection = LibrarySection.MY_SCANS,
     val categoryCounts: Map<PdfCategory, Int> = emptyMap(),
     val viewStyle: ViewStyle = ViewStyle.LIST,
     val categoryLayout: CategoryLayout = CategoryLayout.HORIZONTAL,
@@ -70,10 +81,30 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val selectedCategory = MutableStateFlow(PdfCategory.ALL)
     private val searchQuery = MutableStateFlow("")
     private val connectedFoldersCount = MutableStateFlow(repository.getConnectedFolderUris().size)
-    private val viewStyle = MutableStateFlow(ViewStyle.LIST)
-    private val categoryLayout = MutableStateFlow(CategoryLayout.HORIZONTAL)
-    private val sortField = MutableStateFlow(SortField.DATE)
-    private val sortAscending = MutableStateFlow(false)
+    private val filterPreferences = ScanFilterPreferences(application)
+    private val homePrefs = application.getSharedPreferences("pdf616_home_prefs", Context.MODE_PRIVATE)
+    private val hasAllDevicePdfAccess = MutableStateFlow(repository.hasAllDevicePdfAccess())
+    private val librarySection = MutableStateFlow(
+        LibrarySection.entries.firstOrNull {
+            it.name == homePrefs.getString("library_section", null)
+        } ?: LibrarySection.MY_SCANS
+    )
+    private val viewStyle = MutableStateFlow(
+        ViewStyle.entries.firstOrNull {
+            it.name == homePrefs.getString("view_style", null)
+        } ?: ViewStyle.LIST
+    )
+    private val categoryLayout = MutableStateFlow(
+        CategoryLayout.entries.firstOrNull {
+            it.name == homePrefs.getString("category_layout", null)
+        } ?: CategoryLayout.HORIZONTAL
+    )
+    private val sortField = MutableStateFlow(
+        SortField.entries.firstOrNull {
+            it.name == homePrefs.getString("sort_field", null)
+        } ?: SortField.DATE
+    )
+    private val sortAscending = MutableStateFlow(homePrefs.getBoolean("sort_ascending", false))
     private val scanPreviewPages = MutableStateFlow<List<ScanPageDraft>>(emptyList())
     private val isPreparingScan = MutableStateFlow(false)
     private val isSavingPdf = MutableStateFlow(false)
@@ -87,6 +118,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         selectedCategory,
         searchQuery,
         connectedFoldersCount,
+        hasAllDevicePdfAccess,
+        librarySection,
         viewStyle,
         categoryLayout,
         sortField,
@@ -104,30 +137,37 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val category = values[2] as PdfCategory
         val query = values[3] as String
         val folderCount = values[4] as Int
-        val currentViewStyle = values[5] as ViewStyle
-        val currentCatLayout = values[6] as CategoryLayout
-        val currentSortField = values[7] as SortField
-        val ascending = values[8] as Boolean
+        val allAccess = values[5] as Boolean
+        val activeSection = values[6] as LibrarySection
+        val currentViewStyle = values[7] as ViewStyle
+        val currentCatLayout = values[8] as CategoryLayout
+        val currentSortField = values[9] as SortField
+        val ascending = values[10] as Boolean
         @Suppress("UNCHECKED_CAST")
-        val previewPages = values[9] as List<ScanPageDraft>
-        val preparing = values[10] as Boolean
-        val saving = values[11] as Boolean
-        val saveMsg = values[12] as String
+        val previewPages = values[11] as List<ScanPageDraft>
+        val preparing = values[12] as Boolean
+        val saving = values[13] as Boolean
+        val saveMsg = values[14] as String
         @Suppress("UNCHECKED_CAST")
-        val dupGroups = values[13] as List<DuplicateGroup>
-        val scanningDups = values[14] as Boolean
+        val dupGroups = values[15] as List<DuplicateGroup>
+        val scanningDups = values[16] as Boolean
+
+        val sectionDocs = when (activeSection) {
+            LibrarySection.MY_SCANS -> docs.filter { it.sourceLabel == "My Scans" }
+            LibrarySection.ALL_PDFS -> docs
+        }
 
         val counts = buildMap {
-            put(PdfCategory.ALL, docs.size)
+            put(PdfCategory.ALL, sectionDocs.size)
             PdfCategory.entries
                 .filter { it != PdfCategory.ALL }
                 .forEach { cat ->
-                    put(cat, docs.count { it.category == cat })
+                    put(cat, sectionDocs.count { it.category == cat })
                 }
         }
 
         val trimmedQuery = query.trim()
-        val matching = docs.filter { doc ->
+        val matching = sectionDocs.filter { doc ->
             val matchesCategory = category == PdfCategory.ALL || doc.category == category
             val matchesQuery = trimmedQuery.isEmpty() ||
                 doc.title.contains(trimmedQuery, ignoreCase = true) ||
@@ -156,11 +196,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
         HomeUiState(
             isLoading = loading,
-            allDocuments = docs,
+            allDocuments = sectionDocs,
             filteredDocuments = sorted,
             selectedCategory = category,
             searchQuery = query,
             connectedFoldersCount = folderCount,
+            hasAllDevicePdfAccess = allAccess,
+            librarySection = activeSection,
             categoryCounts = counts,
             viewStyle = currentViewStyle,
             categoryLayout = currentCatLayout,
@@ -189,6 +231,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 isLoading.value = true
             }
             connectedFoldersCount.value = repository.getConnectedFolderUris().size
+            hasAllDevicePdfAccess.value = repository.hasAllDevicePdfAccess()
             val fastDocs = repository.loadAllPdfsFast()
             documents.value = fastDocs
             isLoading.value = false
@@ -215,24 +258,33 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectLibrarySection(section: LibrarySection) {
+        librarySection.value = section
+        homePrefs.edit().putString("library_section", section.name).apply()
+    }
+
     fun selectCategory(category: PdfCategory) {
         selectedCategory.value = category
     }
 
     fun setViewStyle(style: ViewStyle) {
         viewStyle.value = style
+        homePrefs.edit().putString("view_style", style.name).apply()
     }
 
     fun setCategoryLayout(layout: CategoryLayout) {
         categoryLayout.value = layout
+        homePrefs.edit().putString("category_layout", layout.name).apply()
     }
 
     fun setSortField(field: SortField) {
         sortField.value = field
+        homePrefs.edit().putString("sort_field", field.name).apply()
     }
 
     fun setSortAscending(ascending: Boolean) {
         sortAscending.value = ascending
+        homePrefs.edit().putBoolean("sort_ascending", ascending).apply()
     }
 
     fun updateSearchQuery(query: String) {
@@ -248,7 +300,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (imageUris.isEmpty()) return
         viewModelScope.launch {
             isPreparingScan.value = true
-            val pages = ScanImageProcessor.prepareCameraPages(imageUris)
+            val context = getApplication<Application>().applicationContext
+            val defaultFilter = filterPreferences.loadDefaultFilter()
+            val defaultAdj = filterPreferences.loadAdjustments(defaultFilter)
+            val pages = ScanImageProcessor.preparePagesWithAutoEdge(
+                context = context,
+                uris = imageUris,
+                prefix = "cam",
+                defaultFilter = defaultFilter,
+                defaultAdjustments = defaultAdj
+            )
             scanPreviewPages.value = if (scanPreviewPages.value.isEmpty()) {
                 pages
             } else {
@@ -263,7 +324,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isPreparingScan.value = true
             val context = getApplication<Application>().applicationContext
-            val pages = ScanImageProcessor.prepareGalleryImagesWithAutoEdge(context, imageUris)
+            val defaultFilter = filterPreferences.loadDefaultFilter()
+            val defaultAdj = filterPreferences.loadAdjustments(defaultFilter)
+            val pages = ScanImageProcessor.preparePagesWithAutoEdge(
+                context = context,
+                uris = imageUris,
+                prefix = "gal",
+                defaultFilter = defaultFilter,
+                defaultAdjustments = defaultAdj
+            )
             scanPreviewPages.value = if (scanPreviewPages.value.isEmpty()) {
                 pages
             } else {
@@ -273,14 +342,42 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updatePageFilter(pageIndex: Int, filter: ScanFilter) {
+    fun updatePageQuad(pageIndex: Int, quad: DocumentQuad) {
         scanPreviewPages.value = scanPreviewPages.value.mapIndexed { index, page ->
-            if (index == pageIndex) page.copy(filter = filter) else page
+            if (index == pageIndex) page.copy(quad = quad) else page
         }
     }
 
-    fun applyFilterToAll(filter: ScanFilter) {
-        scanPreviewPages.value = scanPreviewPages.value.map { it.copy(filter = filter) }
+    fun updatePageFilter(pageIndex: Int, filter: ScanFilter) {
+        filterPreferences.saveDefaultFilter(filter)
+        val savedAdj = filterPreferences.loadAdjustments(filter)
+        scanPreviewPages.value = scanPreviewPages.value.mapIndexed { index, page ->
+            if (index == pageIndex) page.copy(filter = filter, adjustments = savedAdj) else page
+        }
+    }
+
+    fun updatePageAdjustments(pageIndex: Int, adjustments: ScanFilterAdjustments) {
+        val targetFilter = scanPreviewPages.value.getOrNull(pageIndex)?.filter ?: return
+        filterPreferences.saveAdjustments(targetFilter, adjustments)
+        scanPreviewPages.value = scanPreviewPages.value.mapIndexed { index, page ->
+            if (index == pageIndex) page.copy(adjustments = adjustments) else page
+        }
+    }
+
+    fun resetPageAdjustments(pageIndex: Int) {
+        val targetFilter = scanPreviewPages.value.getOrNull(pageIndex)?.filter ?: return
+        val defaults = filterPreferences.resetAdjustments(targetFilter)
+        scanPreviewPages.value = scanPreviewPages.value.mapIndexed { index, page ->
+            if (index == pageIndex) page.copy(adjustments = defaults) else page
+        }
+    }
+
+    fun applyFilterToAll(filter: ScanFilter, adjustments: ScanFilterAdjustments) {
+        filterPreferences.saveDefaultFilter(filter)
+        filterPreferences.saveAdjustments(filter, adjustments)
+        scanPreviewPages.value = scanPreviewPages.value.map {
+            it.copy(filter = filter, adjustments = adjustments)
+        }
     }
 
     fun rotatePage(pageIndex: Int) {
@@ -310,6 +407,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val pages = scanPreviewPages.value
         if (pages.isEmpty()) return
+        pages.lastOrNull()?.let { lastPage ->
+            filterPreferences.saveDefaultFilter(lastPage.filter)
+            filterPreferences.saveAdjustments(lastPage.filter, lastPage.adjustments)
+        }
         viewModelScope.launch {
             isSavingPdf.value = true
             savingMessage.value = "Applying filters & creating PDF..."
@@ -339,6 +440,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val pages = scanPreviewPages.value
         if (pages.isEmpty()) return
+        pages.lastOrNull()?.let { lastPage ->
+            filterPreferences.saveDefaultFilter(lastPage.filter)
+            filterPreferences.saveAdjustments(lastPage.filter, lastPage.adjustments)
+        }
         viewModelScope.launch {
             isSavingPdf.value = true
             savingMessage.value = "Saving filtered image(s) to Gallery..."

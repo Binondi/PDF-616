@@ -6,5 +6,8 @@
     <cache-path
         name="shared_cache"
         path="/" />
+    <external-path
+        name="external_files"
+        path="." />
 </paths>
 

@@ -4,6 +4,10 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,7 +34,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,12 +53,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Settings
@@ -64,6 +70,8 @@ import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -72,6 +80,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -82,6 +91,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -91,25 +102,31 @@ import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -123,6 +140,7 @@ import com.devsorg.pdftoolkit.model.PdfDocumentItem
 import com.devsorg.pdftoolkit.ui.components.ExpressiveActionRow
 import com.devsorg.pdftoolkit.ui.components.ExpressiveGroupedContainer
 import com.devsorg.pdftoolkit.ui.components.expressiveItemShape
+import com.devsorg.pdftoolkit.ui.theme.PDF616Theme
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -130,12 +148,14 @@ import java.io.File
 fun HomeScreen(
     uiState: HomeUiState,
     snackbarHostState: SnackbarHostState,
+    onSelectLibrarySection: (LibrarySection) -> Unit,
     onSelectCategory: (PdfCategory) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onViewStyleChange: (ViewStyle) -> Unit,
     onCategoryLayoutChange: (CategoryLayout) -> Unit,
     onSortFieldChange: (SortField) -> Unit,
     onSortAscendingChange: (Boolean) -> Unit,
+    onGrantAllFilesAccessClick: () -> Unit,
     onConnectFolderClick: () -> Unit,
     onToolsClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -159,6 +179,33 @@ fun HomeScreen(
     var deleteConfirmDocs by remember { mutableStateOf<List<PdfDocumentItem>>(emptyList()) }
     var mergeConfirmDocs by remember { mutableStateOf<List<PdfDocumentItem>>(emptyList()) }
 
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    var isScanBarVisible by remember { mutableStateOf(true) }
+
+    LaunchedEffect(uiState.viewStyle, listState, gridState) {
+        var prevIndex = 0
+        var prevOffset = 0
+        snapshotFlow {
+            if (uiState.viewStyle == ViewStyle.GRID) {
+                gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+            } else {
+                listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            }
+        }.collect { (idx, off) ->
+            if (idx == 0 && off <= 8) {
+                isScanBarVisible = true
+            } else if (idx > prevIndex || (idx == prevIndex && off > prevOffset + 12)) {
+                isScanBarVisible = false
+                showImportMenu = false
+            } else if (idx < prevIndex || (idx == prevIndex && off < prevOffset - 12)) {
+                isScanBarVisible = true
+            }
+            prevIndex = idx
+            prevOffset = off
+        }
+    }
+
     val selectedIds = remember { mutableStateListOf<String>() }
     val isSelectionMode = selectedIds.isNotEmpty()
     val selectedDocs = remember(uiState.allDocuments, selectedIds.toList()) {
@@ -181,6 +228,28 @@ fun HomeScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            if (!isSelectionMode) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    LibrarySection.entries.forEach { section ->
+                        val selected = uiState.librarySection == section
+                        val icon = if (section == LibrarySection.MY_SCANS) {
+                            Icons.Rounded.DocumentScanner
+                        } else {
+                            Icons.Rounded.Folder
+                        }
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { onSelectLibrarySection(section) },
+                            icon = { Icon(imageVector = icon, contentDescription = null) },
+                            label = { Text(section.label) }
+                        )
+                    }
+                }
+            }
+        },
         topBar = {
             if (isSelectionMode) {
                 TopAppBar(
@@ -226,20 +295,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PictureAsPdf,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
+
                             Column {
                                 Text(
                                     text = stringResource(R.string.app_name),
@@ -339,6 +395,7 @@ fun HomeScreen(
                     }
                 } else if (uiState.viewStyle == ViewStyle.GRID) {
                     LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
@@ -350,13 +407,18 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (uiState.connectedFoldersCount == 0 && !isSelectionMode) {
+                        if (uiState.librarySection == LibrarySection.ALL_PDFS &&
+                            !uiState.hasAllDevicePdfAccess &&
+                            uiState.connectedFoldersCount == 0 &&
+                            !isSelectionMode
+                        ) {
                             item(
                                 key = "connect_folders_banner",
                                 span = { GridItemSpan(maxLineSpan) },
                                 contentType = { "banner" }
                             ) {
                                 ConnectFoldersCard(
+                                    onGrantAllFilesAccessClick = onGrantAllFilesAccessClick,
                                     onConnectFolderClick = onConnectFolderClick,
                                     onImportImagesClick = onImportImagesClick,
                                     onToolsClick = onToolsClick
@@ -404,16 +466,22 @@ fun HomeScreen(
                     }
                 } else {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             top = 4.dp,
                             bottom = 112.dp
                         )
                     ) {
-                        if (uiState.connectedFoldersCount == 0 && !isSelectionMode) {
+                        if (uiState.librarySection == LibrarySection.ALL_PDFS &&
+                            !uiState.hasAllDevicePdfAccess &&
+                            uiState.connectedFoldersCount == 0 &&
+                            !isSelectionMode
+                        ) {
                             item(key = "connect_folders_banner", contentType = "banner") {
                                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                                     ConnectFoldersCard(
+                                        onGrantAllFilesAccessClick = onGrantAllFilesAccessClick,
                                         onConnectFolderClick = onConnectFolderClick,
                                         onImportImagesClick = onImportImagesClick,
                                         onToolsClick = onToolsClick
@@ -459,48 +527,6 @@ fun HomeScreen(
                 }
             }
 
-            // Expressive Import Card Menu floating above the toolbar
-            AnimatedVisibility(
-                visible = showImportMenu && !isSelectionMode,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 86.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 3.dp,
-                    shadowElevation = 6.dp
-                ) {
-                    ExpressiveGroupedContainer(
-                        modifier = Modifier
-                            .width(260.dp)
-                            .padding(8.dp)
-                    ) {
-                        ExpressiveActionRow(
-                            title = "Link device folder",
-                            icon = Icons.Rounded.CreateNewFolder,
-                            shape = expressiveItemShape(0, 2),
-                            onClick = {
-                                showImportMenu = false
-                                onConnectFolderClick()
-                            }
-                        )
-                        ExpressiveActionRow(
-                            title = "Photos to PDF",
-                            icon = Icons.Rounded.AddPhotoAlternate,
-                            shape = expressiveItemShape(1, 2),
-                            onClick = {
-                                showImportMenu = false
-                                onImportImagesClick()
-                            }
-                        )
-                    }
-                }
-            }
-
             if (isSelectionMode) {
                 HorizontalFloatingToolbar(
                     expanded = true,
@@ -520,7 +546,6 @@ fun HomeScreen(
                     },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
                         .padding(bottom = 16.dp),
                     content = {
                         if (selectedDocs.size >= 2) {
@@ -546,43 +571,57 @@ fun HomeScreen(
                     }
                 )
             } else {
-                HorizontalFloatingToolbar(
-                    expanded = true,
-                    floatingActionButton = {
-                        FloatingToolbarDefaults.VibrantFloatingActionButton(
+                AnimatedVisibility(
+                    visible = isScanBarVisible,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 16.dp)
+                ) {
+                    val fabColors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HorizontalFloatingToolbar(
+                            expanded = true,
+                            content = {
+                                IconButton(onClick = {
+                                    showImportMenu = false
+                                    onToolsClick()
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoFixHigh,
+                                        contentDescription = "PDF Tools"
+                                    )
+                                }
+                                IconButton(onClick = onImportImagesClick) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PhotoLibrary,
+                                        contentDescription = "Import photos"
+                                    )
+                                }
+                            }
+                        )
+                        FloatingActionButton(
                             onClick = {
                                 showImportMenu = false
                                 onScanClick()
-                            }
+                            },
+                            shape = RoundedCornerShape(22.dp),
+                            containerColor = fabColors.fabContainerColor,
+                            contentColor = fabColors.fabContentColor,
+                            modifier = Modifier.size(74.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DocumentScanner,
-                                contentDescription = "Scan document"
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 16.dp),
-                    content = {
-                        IconButton(onClick = {
-                            showImportMenu = false
-                            onToolsClick()
-                        }) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoFixHigh,
-                                contentDescription = "PDF Tools"
-                            )
-                        }
-                        IconButton(onClick = { showImportMenu = !showImportMenu }) {
-                            Icon(
-                                imageVector = Icons.Rounded.PhotoLibrary,
-                                contentDescription = "Import"
+                                contentDescription = "Scan document",
+                                modifier = Modifier.size(32.dp)
                             )
                         }
                     }
-                )
+                }
             }
         }
     }
@@ -807,7 +846,7 @@ fun HomeScreen(
                 ExpressiveGroupedContainer {
                     ExpressiveActionRow(
                         title = "Open PDF",
-                        icon = Icons.Rounded.PictureAsPdf,
+                        painter = painterResource(R.drawable.ic_pdf),
                         shape = expressiveItemShape(0, 4),
                         onClick = {
                             actionTargetDoc = null
@@ -1063,6 +1102,7 @@ private fun CategoryChipItem(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ConnectFoldersCard(
+    onGrantAllFilesAccessClick: () -> Unit,
     onConnectFolderClick: () -> Unit,
     onImportImagesClick: () -> Unit,
     onToolsClick: () -> Unit
@@ -1100,13 +1140,13 @@ private fun ConnectFoldersCard(
                     }
                 }
                 Text(
-                    text = "Auto-Organize Device PDFs",
+                    text = "Organize All Device PDFs",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
             Text(
-                text = "Connect Downloads, Documents, or WhatsApp folders once—PDF-616 will automatically sort bills, tickets, IDs, and notes offline.",
+                text = "Allow storage access to automatically find and categorize every PDF across your entire device—100% offline.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1114,14 +1154,14 @@ private fun ConnectFoldersCard(
             Box {
                 SplitButtonLayout(
                     leadingButton = {
-                        SplitButtonDefaults.LeadingButton(onClick = onConnectFolderClick) {
+                        SplitButtonDefaults.LeadingButton(onClick = onGrantAllFilesAccessClick) {
                             Icon(
                                 imageVector = Icons.Rounded.FolderOpen,
                                 contentDescription = null,
                                 modifier = Modifier.size(SplitButtonDefaults.LeadingIconSize)
                             )
                             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text("Connect Folder")
+                            Text("Allow All PDFs")
                         }
                     },
                     trailingButton = {
@@ -1229,7 +1269,7 @@ private fun PdfDocumentRow(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.PictureAsPdf,
+                        painter = painterResource(R.drawable.ic_pdf),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp)
@@ -1359,7 +1399,7 @@ private fun PdfGridTile(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Rounded.PictureAsPdf,
+                    painter = painterResource(R.drawable.ic_pdf),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(34.dp)
@@ -1456,7 +1496,7 @@ private fun EmptyDocumentsState(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Scan a document with your camera, import gallery photos, or connect a folder like Downloads.",
+            text = "Scan a document with your camera or import gallery photos to get started.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1507,15 +1547,42 @@ private fun EmptyDocumentsState(
                         onImportImagesClick()
                     }
                 )
-                DropdownMenuItem(
-                    text = { Text("Connect Device Folder") },
-                    leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
-                    onClick = {
-                        splitExpanded = false
-                        onConnectFolderClick()
-                    }
-                )
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeScreenPreview() {
+    PDF616Theme {
+        HomeScreen(
+            uiState = HomeUiState(
+                isLoading = false,
+                hasAllDevicePdfAccess = true
+            ),
+            snackbarHostState = remember { SnackbarHostState() },
+            onSelectLibrarySection = {},
+            onSelectCategory = {},
+            onSearchQueryChange = {},
+            onViewStyleChange = {},
+            onCategoryLayoutChange = {},
+            onSortFieldChange = {},
+            onSortAscendingChange = {},
+            onGrantAllFilesAccessClick = {},
+            onConnectFolderClick = {},
+            onToolsClick = {},
+            onSettingsClick = {},
+            onScanClick = {},
+            onImportImagesClick = {},
+            onOpenDocument = {},
+            onShareDocument = {},
+            onShareDocuments = {},
+            onChangeCategory = { _, _ -> },
+            onChangeDocumentsCategory = { _, _ -> },
+            onDeleteDocument = {},
+            onDeleteDocuments = {},
+            onMergeDocuments = { _, _ -> }
+        )
     }
 }

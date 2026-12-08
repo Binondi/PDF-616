@@ -62,6 +62,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.devsorg.pdftoolkit.R
@@ -72,15 +73,14 @@ import com.devsorg.pdftoolkit.ui.components.ExpressiveSwitchRow
 import com.devsorg.pdftoolkit.ui.components.expressiveItemShape
 import com.devsorg.pdftoolkit.ui.theme.AppThemeMode
 import com.devsorg.pdftoolkit.ui.theme.AppThemePalette
+import com.devsorg.pdftoolkit.ui.theme.PDF616Theme
 import com.devsorg.pdftoolkit.ui.theme.ThemeSettings
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     themeSettings: ThemeSettings,
-    connectedFoldersCount: Int,
     onUpdateThemeSettings: (ThemeSettings) -> Unit,
-    onConnectFolderClick: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -322,28 +322,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Library & Storage
-            Column {
-                ExpressiveSectionHeader("Library & folders")
-                ExpressiveGroupedContainer {
-                    ExpressiveActionRow(
-                        title = "Connect device folder",
-                        subtitle = "$connectedFoldersCount folder(s) connected for auto-sorting",
-                        icon = Icons.Rounded.CreateNewFolder,
-                        shape = expressiveItemShape(0, 2),
-                        onClick = onConnectFolderClick
-                    )
-                    ExpressiveActionRow(
-                        title = "Offline privacy",
-                        subtitle = "All scanning, OCR & PDF tools run 100% on-device",
-                        icon = Icons.Rounded.Security,
-                        shape = expressiveItemShape(1, 2),
-                        onClick = {}
-                    )
-                }
-            }
-
-            // 4. Support & Donate
+            // 3. Support & Donate
             Column {
                 ExpressiveSectionHeader("Support the developer")
                 ExpressiveGroupedContainer {
@@ -391,21 +370,18 @@ fun SettingsScreen(
                 ExpressiveGroupedContainer {
                     ExpressiveActionRow(
                         title = "PDF-616 on GitHub",
-                        subtitle = "github.com/Binondi/PDF-616",
                         icon = Icons.Rounded.Code,
                         shape = expressiveItemShape(0, 6),
                         onClick = { openUrl("https://github.com/Binondi/PDF-616") }
                     )
                     ExpressiveActionRow(
                         title = "Report bugs & feedback",
-                        subtitle = "github.com/Binondi/PDF-616/issues",
                         icon = Icons.Rounded.BugReport,
                         shape = expressiveItemShape(1, 6),
                         onClick = { openUrl("https://github.com/Binondi/PDF-616/issues") }
                     )
                     ExpressiveActionRow(
                         title = "Developer website",
-                        subtitle = "binondi.vercel.app",
                         icon = Icons.Rounded.Language,
                         shape = expressiveItemShape(2, 6),
                         onClick = { openUrl("https://binondi.vercel.app") }
@@ -436,5 +412,17 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SettingsScreenPreview() {
+    PDF616Theme {
+        SettingsScreen(
+            themeSettings = ThemeSettings(),
+            onUpdateThemeSettings = {},
+            onBack = {}
+        )
     }
 }

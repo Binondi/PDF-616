@@ -23,7 +23,7 @@ object PdfGenerator {
     private const val MAX_PAGE_HEIGHT = 1754
 
     fun generateDefaultFileName(prefix: String = "Scan"): String {
-        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+        val timestamp = SimpleDateFormat("dd_MM_yyyy", Locale.getDefault()).format(Date())
         return "${prefix}_$timestamp"
     }
 

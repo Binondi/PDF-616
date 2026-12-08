@@ -1,18 +1,20 @@
 package com.devsorg.pdftoolkit
 
-import android.app.Activity
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -43,12 +45,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.devsorg.pdftoolkit.model.PdfCategory
 import com.devsorg.pdftoolkit.model.PdfDocumentItem
 import com.devsorg.pdftoolkit.ui.home.HomeScreen
 import com.devsorg.pdftoolkit.ui.home.HomeViewModel
+import com.devsorg.pdftoolkit.ui.scanner.CameraScanScreen
 import com.devsorg.pdftoolkit.ui.scanner.ScanPreviewScreen
 import com.devsorg.pdftoolkit.ui.settings.SettingsScreen
 import com.devsorg.pdftoolkit.ui.theme.PDF616Theme
@@ -62,13 +67,11 @@ import com.devsorg.pdftoolkit.ui.tools.PdfToolAction
 import com.devsorg.pdftoolkit.ui.tools.SplitPdfDialog
 import com.devsorg.pdftoolkit.ui.tools.ToolsBottomSheet
 import com.devsorg.pdftoolkit.ui.viewer.PdfViewerScreen
-import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.launch
 
 private enum class ActiveScreen {
     HOME,
+    CAMERA_SCAN,
     SCAN_PREVIEW,
     PDF_VIEWER,
     SETTINGS
@@ -114,11 +117,11 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = themeSettings.dynamicColor
             ) {
                 val context = LocalContext.current
-                val activity = this@MainActivity
                 val homeViewModel: HomeViewModel = viewModel()
                 val uiState by homeViewModel.uiState.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
                 val scope = rememberCoroutineScope()
+                var showCameraScanner by remember { mutableStateOf(false) }
                 var viewingDocument by remember { mutableStateOf<PdfDocumentItem?>(null) }
                 var showToolsSheet by remember { mutableStateOf(false) }
                 var activeToolAction by remember { mutableStateOf<PdfToolAction?>(null) }
@@ -128,11 +131,13 @@ class MainActivity : ComponentActivity() {
 
                 BackHandler(
                     enabled = uiState.scanPreviewPages.isNotEmpty() ||
+                        showCameraScanner ||
                         viewingDocument != null ||
                         showSettingsScreen
                 ) {
                     when {
                         uiState.scanPreviewPages.isNotEmpty() -> homeViewModel.discardScanPreview()
+                        showCameraScanner -> showCameraScanner = false
                         viewingDocument != null -> viewingDocument = null
                         showSettingsScreen -> showSettingsScreen = false
                     }
@@ -199,6 +204,60 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val cameraPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (granted) {
+                        showCameraScanner = true
+                    } else {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Camera permission is needed to scan documents")
+                        }
+                    }
+                }
+
+                val allFilesSettingsLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) {
+                    homeViewModel.refreshDocuments()
+                }
+
+                val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (granted) {
+                        homeViewModel.refreshDocuments()
+                    } else {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Storage permission is needed to find all device PDFs")
+                        }
+                    }
+                }
+
+                val requestAllDevicePdfAccess: () -> Unit = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            "package:${context.packageName}".toUri()
+                        )
+                        allFilesSettingsLauncher.launch(intent)
+                    } else {
+                        legacyStoragePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+                    }
+                }
+
+                val openCameraScanner: () -> Unit = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        showCameraScanner = true
+                    } else {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }
+
                 val singleImagePickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
                 ) { uri ->
@@ -207,31 +266,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val scannerClient = remember {
-                    val options = GmsDocumentScannerOptions.Builder()
-                        .setGalleryImportAllowed(true)
-                        .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-                        .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE)
-                        .build()
-                    GmsDocumentScanning.getClient(options)
-                }
-
-                val scannerLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.StartIntentSenderForResult()
-                ) { result ->
-                    if (result.resultCode == Activity.RESULT_OK) {
-                        val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-                        val imageUris = scanResult?.pages?.map { it.imageUri }.orEmpty()
-                        if (imageUris.isNotEmpty()) {
-                            homeViewModel.startCameraPreview(imageUris)
-                        }
-                    }
-                }
-
                 val galleryPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30)
                 ) { uris ->
                     if (uris.isNotEmpty()) {
+                        showCameraScanner = false
                         homeViewModel.startGalleryPreview(uris)
                     }
                 }
@@ -276,6 +315,7 @@ class MainActivity : ComponentActivity() {
 
                 val activeScreen = when {
                     uiState.scanPreviewPages.isNotEmpty() -> ActiveScreen.SCAN_PREVIEW
+                    showCameraScanner -> ActiveScreen.CAMERA_SCAN
                     viewingDocument != null -> ActiveScreen.PDF_VIEWER
                     showSettingsScreen -> ActiveScreen.SETTINGS
                     else -> ActiveScreen.HOME
@@ -305,6 +345,21 @@ class MainActivity : ComponentActivity() {
                         label = "screen_transition"
                     ) { screen ->
                         when (screen) {
+                            ActiveScreen.CAMERA_SCAN -> {
+                                CameraScanScreen(
+                                    onClose = { showCameraScanner = false },
+                                    onGalleryClick = {
+                                        galleryPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    onFinishCapture = { uris ->
+                                        showCameraScanner = false
+                                        homeViewModel.startCameraPreview(uris)
+                                    }
+                                )
+                            }
+
                             ActiveScreen.SCAN_PREVIEW -> {
                                 ScanPreviewScreen(
                                     pages = uiState.scanPreviewPages,
@@ -317,6 +372,9 @@ class MainActivity : ComponentActivity() {
                                         )
                                     },
                                     onUpdatePageFilter = homeViewModel::updatePageFilter,
+                                    onUpdatePageAdjustments = homeViewModel::updatePageAdjustments,
+                                    onResetPageAdjustments = homeViewModel::resetPageAdjustments,
+                                    onUpdatePageQuad = homeViewModel::updatePageQuad,
                                     onApplyFilterToAll = homeViewModel::applyFilterToAll,
                                     onRotatePage = homeViewModel::rotatePage,
                                     onDeletePage = homeViewModel::deletePreviewPage,
@@ -391,12 +449,10 @@ class MainActivity : ComponentActivity() {
                             ActiveScreen.SETTINGS -> {
                                 SettingsScreen(
                                     themeSettings = themeSettings,
-                                    connectedFoldersCount = uiState.connectedFoldersCount,
                                     onUpdateThemeSettings = { updated ->
                                         themeSettings = updated
                                         themePreferences.save(updated)
                                     },
-                                    onConnectFolderClick = { folderPickerLauncher.launch(null) },
                                     onBack = { showSettingsScreen = false }
                                 )
                             }
@@ -405,30 +461,18 @@ class MainActivity : ComponentActivity() {
                                 HomeScreen(
                                     uiState = uiState,
                                     snackbarHostState = snackbarHostState,
+                                    onSelectLibrarySection = homeViewModel::selectLibrarySection,
                                     onSelectCategory = homeViewModel::selectCategory,
                                     onSearchQueryChange = homeViewModel::updateSearchQuery,
                                     onViewStyleChange = homeViewModel::setViewStyle,
                                     onCategoryLayoutChange = homeViewModel::setCategoryLayout,
                                     onSortFieldChange = homeViewModel::setSortField,
                                     onSortAscendingChange = homeViewModel::setSortAscending,
+                                    onGrantAllFilesAccessClick = requestAllDevicePdfAccess,
                                     onConnectFolderClick = { folderPickerLauncher.launch(null) },
                                     onToolsClick = { showToolsSheet = true },
                                     onSettingsClick = { showSettingsScreen = true },
-                                    onScanClick = {
-                                        scannerClient.getStartScanIntent(activity)
-                                            .addOnSuccessListener { intentSender ->
-                                                scannerLauncher.launch(
-                                                    IntentSenderRequest.Builder(intentSender).build()
-                                                )
-                                            }
-                                            .addOnFailureListener { error ->
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(
-                                                        error.localizedMessage ?: "Unable to start scanner"
-                                                    )
-                                                }
-                                            }
-                                    },
+                                    onScanClick = openCameraScanner,
                                     onImportImagesClick = {
                                         galleryPickerLauncher.launch(
                                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)

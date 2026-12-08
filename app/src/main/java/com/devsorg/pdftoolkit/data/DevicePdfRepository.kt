@@ -1,11 +1,16 @@
 package com.devsorg.pdftoolkit.data
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -56,6 +61,17 @@ class DevicePdfRepository(private val context: Context) {
     )
 
     fun getScansDirectory(): File = scansDir
+
+    fun hasAllDevicePdfAccess(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+    }
 
     suspend fun buildDocumentItemForLocalFile(file: File): PdfDocumentItem =
         withContext(Dispatchers.IO) {
@@ -144,7 +160,23 @@ class DevicePdfRepository(private val context: Context) {
                 }
             }
 
-        // 2. User-connected device folders (SAF)
+        // 2. Entire device PDFs (if All Files / Storage permission is granted)
+        val seenFileKeys = discovered.map { "${it.fileName}_${it.sizeBytes}" }.toMutableSet()
+        if (hasAllDevicePdfAccess()) {
+            val rootDir = Environment.getExternalStorageDirectory()
+            if (rootDir != null && rootDir.exists() && rootDir.canRead()) {
+                collectPdfsFromStorage(
+                    dir = rootDir,
+                    depth = 0,
+                    maxDepth = 5,
+                    seenUris = seenUris,
+                    seenFileKeys = seenFileKeys,
+                    output = discovered
+                )
+            }
+        }
+
+        // 3. User-connected SAF folders (optional fallback)
         for (folderUri in getConnectedFolderUris()) {
             val root = DocumentFile.fromTreeUri(context, folderUri) ?: continue
             if (!root.canRead()) continue
@@ -155,6 +187,7 @@ class DevicePdfRepository(private val context: Context) {
                 depth = 0,
                 maxDepth = 3,
                 seenUris = seenUris,
+                seenFileKeys = seenFileKeys,
                 output = discovered
             )
         }
@@ -232,12 +265,59 @@ class DevicePdfRepository(private val context: Context) {
             if (changed) updated else items
         }
 
+    private fun collectPdfsFromStorage(
+        dir: File,
+        depth: Int,
+        maxDepth: Int,
+        seenUris: MutableSet<String>,
+        seenFileKeys: MutableSet<String>,
+        output: MutableList<DiscoveredPdf>
+    ) {
+        if (depth > maxDepth) return
+        val dirName = dir.name
+        if (depth > 0 && dirName.startsWith(".")) return
+        if (dirName.equals("Android", ignoreCase = true) && depth == 1) return
+
+        val children = dir.listFiles() ?: return
+        for (child in children) {
+            if (child.isDirectory) {
+                collectPdfsFromStorage(child, depth + 1, maxDepth, seenUris, seenFileKeys, output)
+            } else if (child.isFile && child.extension.equals("pdf", ignoreCase = true) && child.length() > 0) {
+                val dedupKey = "${child.name}_${child.length()}"
+                if (!seenFileKeys.add(dedupKey)) continue
+                val uri = runCatching {
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        child
+                    )
+                }.getOrElse { Uri.fromFile(child) }
+                if (seenUris.add(uri.toString())) {
+                    val parentLabel = child.parentFile?.name?.takeIf { it.isNotBlank() } ?: "Device"
+                    output.add(
+                        DiscoveredPdf(
+                            uri = uri,
+                            fileName = child.name,
+                            title = child.nameWithoutExtension,
+                            sizeBytes = child.length(),
+                            lastModified = child.lastModified(),
+                            sourceLabel = parentLabel,
+                            isAppScan = false,
+                            localFilePath = child.absolutePath
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     private fun collectPdfsFromTree(
         dir: DocumentFile,
         sourceLabel: String,
         depth: Int,
         maxDepth: Int,
         seenUris: MutableSet<String>,
+        seenFileKeys: MutableSet<String>,
         output: MutableList<DiscoveredPdf>
     ) {
         if (depth > maxDepth) return
@@ -245,11 +325,12 @@ class DevicePdfRepository(private val context: Context) {
         for (doc in children) {
             if (doc.isDirectory) {
                 val subLabel = doc.name ?: sourceLabel
-                collectPdfsFromTree(doc, subLabel, depth + 1, maxDepth, seenUris, output)
+                collectPdfsFromTree(doc, subLabel, depth + 1, maxDepth, seenUris, seenFileKeys, output)
             } else if (doc.isFile && isPdfDocument(doc)) {
                 val uri = doc.uri
-                if (seenUris.add(uri.toString())) {
-                    val name = doc.name ?: "Document.pdf"
+                val name = doc.name ?: "Document.pdf"
+                val dedupKey = "${name}_${doc.length()}"
+                if (seenFileKeys.add(dedupKey) && seenUris.add(uri.toString())) {
                     output.add(
                         DiscoveredPdf(
                             uri = uri,
