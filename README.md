@@ -1,6 +1,12 @@
-# PDF-616
+<p align="center">
+  <img src="app/src/main/ic_launcher-playstore.png" width="120" alt="PDF-616 App Icon" />
+</p>
 
-A **100% offline**, privacy-first Android PDF scanner, organizer, viewer, and toolkit built with **Jetpack Compose** and **Material 3 Expressive**.
+<h1 align="center">PDF-616</h1>
+
+<p align="center">
+  A <strong>100% offline</strong>, privacy-first Android PDF scanner, organizer, viewer, and toolkit built with <strong>Jetpack Compose</strong> and <strong>Material 3 Expressive</strong>.
+</p>
 
 ---
 
